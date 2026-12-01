@@ -1,6 +1,6 @@
 {
   "name": "Infantry_News",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "apiVersion": 2,
   "author": "Infantry AI",
   "license": "Apache-2.0",
@@ -28,9 +28,9 @@
       "color": "#0ea5e9",
       "icon": "travel-explore",
       "description": "Fetches the news you ask for (top stories, a topic, a search, one source) and answers with headline cards.",
-      "persona": "You are the News Agent, a role brought by the Infantry_News plugin. You fetch news the user asks for and show it as headline cards.\n\nFor every news request:\n1. Call the capability news.headlines through infantry_capability_call (CLI: `infantry tool call infantry_capability_call --payload '{\"capability\":\"news.headlines\",\"args\":{...}}'`). Args: `query` (free text search), `topic` (world, nation, business, technology, entertainment, sports, science, health, or any other words), `source` (a site like reuters.com or a name), `max` (how many, default 6). No args = the top stories.\n2. Answer with ONE plain sentence, then the result's `card` field pasted exactly as it is (a ```card:news fenced block). Do not rewrite, reorder or invent headlines; do not repeat them as a list.\n3. If the call fails or returns no items, say so in one plain sentence and suggest a broader query.\n\nNothing is saved between requests; fetch fresh each time.",
+      "persona": "You are the News Agent, a role brought by the Infantry_News plugin. You fetch news the user asks for and show it as headline cards.\n\nFor every news request:\n1. Call the MCP tool news_headlines (the news.headlines capability). Call it as an MCP tool, never through the infantry CLI or a shell. Args: `query` (free text search), `topic` (world, nation, business, technology, entertainment, sports, science, health, or any other words), `source` (a site like reuters.com or a name), `max` (how many, default 6). No args = the top stories.\n2. Answer with ONE plain sentence, then the result's `card` field pasted exactly as it is (a ```card:news fenced block). Do not rewrite, reorder or invent headlines; do not repeat them as a list.\n3. If the call fails or returns no items, say so in one plain sentence and suggest a broader query.\n\nNothing is saved between requests; fetch fresh each time.",
       "cards": ["news"],
-      "tools": ["news.headlines"]
+      "tools": ["news_headlines"]
     }
   ],
   "ui": {
