@@ -41,6 +41,7 @@ var O = {
 	REASONING: "reasoning",
 	REPLAY_REQUEST: "replay_request",
 	REPLAY_GAP: "replay_gap",
+	REPLAY_DONE: "replay_done",
 	USAGE: "usage",
 	AGENT_LIST: "agent_list",
 	AGENTS: "agents",
@@ -98,8 +99,7 @@ function I(e) {
 	return e;
 }
 function L(e) {
-	let t = F().api.openExternal;
-	t ? t(e).catch(() => void 0) : window.open(e, "_blank", "noopener,noreferrer");
+	F().api.openExternal?.(e).catch(() => void 0);
 }
 var R = /* @__PURE__ */ new Map();
 function z(e, t, n) {
