@@ -32,6 +32,7 @@ mod guest {
             country: setting("news.country").unwrap_or(d.country),
             source_icons: setting("news.sourceIcons").map(|v| !matches!(v.to_lowercase().as_str(), "false" | "0" | "off")).unwrap_or(true),
             feed_bytes: num("limits.news.feedBytes", d.feed_bytes, 16_384, 20_971_520),
+            image_feeds: setting("news.imageFeeds").unwrap_or(d.image_feeds),
         }
     }
 
@@ -50,7 +51,21 @@ mod guest {
         let max = a.get("max").and_then(|m| m.as_f64().or_else(|| m.as_str().and_then(|x| x.parse().ok()))).map(|m| m as i64);
         let n = feed::effective_count(max, &s);
         let cap = s.max_items.clamp(1, 100);
-        let req = feed::request(clip(&a, "query").as_deref(), clip(&a, "topic").as_deref(), clip(&a, "source").as_deref(), &s.language, &s.country);
+        let (q, t, src) = (clip(&a, "query"), clip(&a, "topic"), clip(&a, "source"));
+        // NEWS-PLUGIN-1: an image feed first (thumbnails), Google News when it is off, fails or is empty.
+        if let Some(req) = feed::image_feed(&s.image_feeds, q.as_deref(), t.as_deref(), src.as_deref()) {
+            if let Ok(v) = fetch(&req, &s).and_then(|xml| feed::answer(&req, &xml, n, cap, &s)) {
+                if v["count"].as_u64().unwrap_or(0) > 0 {
+                    return Ok(v.to_string());
+                }
+            }
+        }
+        let req = feed::request(q.as_deref(), t.as_deref(), src.as_deref(), &s.language, &s.country);
+        let xml = fetch(&req, &s)?;
+        feed::answer(&req, &xml, n, cap, &s).map(|v| v.to_string())
+    }
+
+    fn fetch(req: &feed::Request, s: &feed::Settings) -> Result<String, String> {
         let resp = infantry::plugin::http::send(&HttpRequest {
             method: "GET".into(),
             url: req.url.clone(),
@@ -63,13 +78,12 @@ mod guest {
         })
         .map_err(|e| format!("the news feed could not be fetched ({})", e.chars().take(160).collect::<String>()))?;
         if (400..600).contains(&(resp.status as u32)) {
-            return Err(format!("Google News answered HTTP {}", resp.status));
+            return Err(format!("the news feed answered HTTP {}", resp.status));
         }
         if resp.body.len() > s.feed_bytes {
             return Err("the news feed is larger than limits.news.feedBytes".into());
         }
-        let xml = String::from_utf8_lossy(&resp.body);
-        feed::answer(&req, &xml, n, cap, &s).map(|v| v.to_string())
+        Ok(String::from_utf8_lossy(&resp.body).into_owned())
     }
 
     impl Guest for News {

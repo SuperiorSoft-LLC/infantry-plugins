@@ -48,8 +48,9 @@ fn headlines_through_the_host_match_the_pure_answer() {
     let out = p.call_tool("news_headlines", r#"{"max":3}"#, &CallContext::default()).expect("call");
     let got: serde_json::Value = serde_json::from_str(&out).unwrap();
 
+    // NEWS-PLUGIN-1: top stories come from the default image feed (news.imageFeeds) first.
     let s = feed::Settings::default();
-    let req = feed::request(None, None, None, "en-US", "US");
+    let req = feed::image_feed(&s.image_feeds, None, None, None).unwrap();
     let want = feed::answer(&req, FIXTURE, 3, 20, &s).unwrap();
     assert_eq!(got, want);
     assert_eq!(got["count"], 3);
@@ -58,8 +59,34 @@ fn headlines_through_the_host_match_the_pure_answer() {
 }
 
 #[test]
+fn a_failed_image_feed_falls_back_to_google_news() {
+    let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+    let seen2 = seen.clone();
+    let services = Arc::new(MemoryServices::new().with_http(move |r| {
+        seen2.lock().unwrap().push(r.url.clone());
+        let ok = r.url.starts_with(feed::BASE);
+        Ok(HttpResponse { status: if ok { 200 } else { 503 }, headers: vec![], body: if ok { FIXTURE.as_bytes().to_vec() } else { vec![] } })
+    }));
+    let host = PluginHost::new(services, HostLimits::default()).unwrap();
+    let dir = module_dir("fallback", |_| {});
+    let p = host.load_as(&dir, Tier::Official).expect("loads");
+    let out = p.call_tool("news_headlines", r#"{"topic":"technology","max":2}"#, &CallContext::default()).expect("call");
+    let got: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let s = feed::Settings::default();
+    let image = feed::image_feed(&s.image_feeds, None, Some("technology"), None).unwrap();
+    let google = feed::request(None, Some("technology"), None, "en-US", "US");
+    assert_eq!(got, feed::answer(&google, FIXTURE, 2, 20, &s).unwrap());
+    assert_eq!(seen.lock().unwrap().as_slice(), [image.url.as_str(), google.url.as_str()]);
+    // A search never asks the image feed.
+    seen.lock().unwrap().clear();
+    p.call_tool("news_headlines", r#"{"query":"SpaceX"}"#, &CallContext::default()).expect("search");
+    assert!(seen.lock().unwrap().iter().all(|u| u.starts_with(feed::BASE)), "{:?}", seen.lock().unwrap());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn http_error_and_bad_feed_are_one_plain_message() {
-    for (status, body, needle) in [(503u16, "", "Google News answered HTTP 503"), (200, "not rss", "the feed is not valid RSS")] {
+    for (status, body, needle) in [(503u16, "", "the news feed answered HTTP 503"), (200, "not rss", "the feed is not valid RSS")] {
         let services = Arc::new(MemoryServices::new().with_http(move |_| Ok(HttpResponse { status, headers: vec![], body: body.as_bytes().to_vec() })));
         let host = PluginHost::new(services, HostLimits::default()).unwrap();
         let dir = module_dir(&format!("err{status}"), |_| {});

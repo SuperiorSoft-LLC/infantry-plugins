@@ -102,6 +102,27 @@ pub fn request(query: Option<&str>, topic: Option<&str>, source: Option<&str>, l
     Request { url: format!("{BASE}/search?q={}&{ceid}", enc(&terms.join(" "))), label }
 }
 
+/// NEWS-PLUGIN-1: the default `news.imageFeeds`: key-free RSS feeds whose items carry thumbnails (media:thumbnail), by
+/// topic key (`top` = top stories). Google News RSS carries no images, so these are tried first for top stories and
+/// topic sections; a search, a single source, an unknown topic or a failed/empty image feed uses Google News.
+pub const IMAGE_FEEDS_DEFAULT: &str = r#"{"top":"https://feeds.bbci.co.uk/news/rss.xml","world":"https://feeds.bbci.co.uk/news/world/rss.xml","business":"https://feeds.bbci.co.uk/news/business/rss.xml","technology":"https://feeds.bbci.co.uk/news/technology/rss.xml","entertainment":"https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml","science":"https://feeds.bbci.co.uk/news/science_and_environment/rss.xml","health":"https://feeds.bbci.co.uk/news/health/rss.xml","sports":"https://feeds.bbci.co.uk/sport/rss.xml"}"#;
+
+/// The image feed for this request, from `feeds` (a JSON object `{topicKey: https url}`), or None (use Google News).
+pub fn image_feed(feeds: &str, query: Option<&str>, topic: Option<&str>, source: Option<&str>) -> Option<Request> {
+    if !query.unwrap_or("").trim().is_empty() || !source.unwrap_or("").trim().is_empty() {
+        return None;
+    }
+    let t = topic.unwrap_or("").trim();
+    let key = if t.is_empty() { "top".to_string() } else { topic_section(t).map(str::to_lowercase).unwrap_or_else(|| t.to_lowercase()) };
+    let map: Value = serde_json::from_str(feeds).ok()?;
+    let url = map.get(&key)?.as_str()?.trim();
+    if !url.starts_with("https://") {
+        return None;
+    }
+    let label = if t.is_empty() { "Top stories".to_string() } else { upper_first(t) };
+    Some(Request { url: url.to_string(), label })
+}
+
 /// Strip `<[^>]+>` tags and collapse whitespace (Kotlin `clean`).
 fn clean(s: &str) -> String {
     let mut stripped = String::with_capacity(s.len());
@@ -382,11 +403,12 @@ pub struct Settings {
     pub country: String,
     pub source_icons: bool,
     pub feed_bytes: usize,
+    pub image_feeds: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { items: 6, max_items: 20, language: "en-US".into(), country: "US".into(), source_icons: true, feed_bytes: 2_097_152 }
+        Settings { items: 6, max_items: 20, language: "en-US".into(), country: "US".into(), source_icons: true, feed_bytes: 2_097_152, image_feeds: IMAGE_FEEDS_DEFAULT.into() }
     }
 }
 
@@ -417,6 +439,27 @@ mod tests {
     use super::*;
 
     const TOP: &str = include_str!("../tests/fixtures/top.xml");
+
+    #[test]
+    fn image_feed_for_top_and_sections_only() {
+        let d = IMAGE_FEEDS_DEFAULT;
+        assert_eq!(image_feed(d, None, None, None).unwrap().url, "https://feeds.bbci.co.uk/news/rss.xml");
+        let r = image_feed(d, None, Some("tech"), None).unwrap();
+        assert_eq!((r.url.as_str(), r.label.as_str()), ("https://feeds.bbci.co.uk/news/technology/rss.xml", "Tech"));
+        assert!(image_feed(d, Some("SpaceX"), None, None).is_none());
+        assert!(image_feed(d, None, None, Some("reuters.com")).is_none());
+        assert!(image_feed(d, None, Some("crypto"), None).is_none());
+        assert!(image_feed("", None, None, None).is_none());
+        assert!(image_feed(r#"{"top":"http://x/rss"}"#, None, None, None).is_none());
+    }
+
+    #[test]
+    fn bbc_items_carry_thumbnails() {
+        let xml = r#"<rss xmlns:media="http://search.yahoo.com/mrss/"><channel><item><title><![CDATA[A headline]]></title><link>https://www.bbc.co.uk/news/articles/x</link><pubDate>Tue, 01 Dec 2026 17:26:35 GMT</pubDate><media:thumbnail width="240" height="134" url="https://ichef.bbci.co.uk/ace/standard/240/a.jpg"/></item></channel></rss>"#;
+        let items = parse(xml, 5).unwrap();
+        assert_eq!(items[0].image, "https://ichef.bbci.co.uk/ace/standard/240/a.jpg");
+        assert_eq!(items[0].title, "A headline");
+    }
 
     #[test]
     fn top_stories_url() {

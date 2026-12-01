@@ -1,10 +1,10 @@
 {
   "name": "Infantry_News",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "apiVersion": 2,
   "author": "Infantry AI",
   "license": "Apache-2.0",
-  "description": "News headlines for every agent: the news.headlines capability (Google News RSS, no key: top stories, a topic, a search or one source), the card:news chat card (headline cards with source, time, thumbnail or source icon, and a link, drawn by its web UI half) and the News Agent role. Nothing is saved. Any agent may use the capability and the card while this plugin is loaded; without it a card:news block shows as code.",
+  "description": "News headlines for every agent: the news.headlines capability (no key: top stories and topic sections from an image feed, default BBC News RSS with thumbnails; searches, one source and any image-feed failure from Google News RSS), the card:news chat card (headline cards with source, time, thumbnail or source icon, and a link, drawn by its web UI half) and the News Agent role. Nothing is saved. Any agent may use the capability and the card while this plugin is loaded; without it a card:news block shows as code.",
   "tier": "official",
   "sequence": [],
   "entry": "com.superiorsoftllc.infantry.plugins.official.news.NewsPlugin",
@@ -42,7 +42,7 @@
   "capabilities": [
     {
       "id": "news.headlines",
-      "description": "Current news headlines from Google News (no key): top stories with no args, a topic section (world, nation, business, technology, entertainment, sports, science, health), a free-text query, or one source (site:domain). Answers {title, feed, count, card}; `card` is a finished ```card:news block to paste into the reply as is.",
+      "description": "Current news headlines (no key): top stories and topic sections from an image feed (news.imageFeeds, default BBC News RSS, with thumbnails), else Google News RSS; top stories with no args, a topic section (world, nation, business, technology, entertainment, sports, science, health), a free-text query, or one source (site:domain). Answers {title, feed, count, card}; `card` is a finished ```card:news block to paste into the reply as is.",
       "runs": "daemon",
       "action": "news.read",
       "kind": "read",
@@ -64,7 +64,7 @@
     "component": "daemon.component",
     "needs": ["http"],
     "wants": ["settings"],
-    "endpoints": { "google_news": { "prod": "https://news.google.com/rss" } },
+    "endpoints": { "google_news": { "prod": "https://news.google.com/rss" }, "bbc_news": { "prod": "https://feeds.bbci.co.uk" } },
     "tools": [
       { "name": "news_headlines", "action": "news.read", "kind": "read", "description": "Current news headlines from Google News (capability news.headlines): args query, topic, source, max." }
     ],
@@ -79,6 +79,7 @@
           { "key": "news.language", "type": "text", "label": "Language (Google News hl, e.g. en-US, en-GB, de)", "default": "en-US", "scope": "daemon", "order": 2 },
           { "key": "news.country", "type": "text", "label": "Country edition (Google News gl, e.g. US, GB, DE)", "default": "US", "scope": "daemon", "order": 3 },
           { "key": "news.sourceIcons", "type": "checkbox", "label": "Show each source's site icon when a headline has no thumbnail (one cached image fetch per source)", "default": true, "scope": "daemon", "order": 4 },
+          { "key": "news.imageFeeds", "type": "text", "label": "Image feeds tried first for top stories and topics (JSON {topic: https RSS url}, key top = top stories; each host must be one of the plugin's daemon.endpoints; empty = Google News only). Searches and one-source requests use Google News.", "default": "{\"top\":\"https://feeds.bbci.co.uk/news/rss.xml\",\"world\":\"https://feeds.bbci.co.uk/news/world/rss.xml\",\"business\":\"https://feeds.bbci.co.uk/news/business/rss.xml\",\"technology\":\"https://feeds.bbci.co.uk/news/technology/rss.xml\",\"entertainment\":\"https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml\",\"science\":\"https://feeds.bbci.co.uk/news/science_and_environment/rss.xml\",\"health\":\"https://feeds.bbci.co.uk/news/health/rss.xml\",\"sports\":\"https://feeds.bbci.co.uk/sport/rss.xml\"}", "scope": "daemon", "order": 5 },
           { "key": "limits.news.maxItems", "type": "number", "label": "Most headlines one call returns", "default": 20, "min": 1, "max": 100, "step": 1, "scope": "daemon", "order": 5 },
           { "key": "limits.news.cacheMinutes", "type": "number", "label": "Reuse a fetched feed for (minutes, 0 = always fetch)", "default": 5, "min": 0, "max": 1440, "step": 1, "scope": "daemon", "order": 6 },
           { "key": "limits.news.feedBytes", "type": "number", "label": "Largest feed read (bytes)", "default": 2097152, "min": 16384, "max": 20971520, "step": 1024, "scope": "daemon", "order": 7 }
